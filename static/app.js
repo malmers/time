@@ -34,7 +34,9 @@ function timeText(date, zone, seconds) {
   return format(date, zone, options, "en-US");
 }
 
-const cityName = (zone) => zone.split("/").pop().replaceAll("_", " ");
+// Shown instead of the city the time zone is named after.
+const customNames = { "Europe/Stockholm": "Gothenburg" };
+const cityName = (zone) => customNames[zone] ?? zone.split("/").pop().replaceAll("_", " ");
 
 // The zone's wall clock, expressed as if it were UTC, to the second.
 function wallClock(date, zone) {
@@ -182,6 +184,7 @@ function showStatus({ correction, trip, uncertainty, source }) {
 
 function findZone(text) {
   if (text === "utc") return "UTC";
+  if (text === "gothenburg" || text === "göteborg") return "Europe/Stockholm";
   const listed = zones.find((z) => z.toLowerCase() === text)
     ?? zones.find((z) => z.toLowerCase().split("/").pop() === text);
   if (listed) return listed;
