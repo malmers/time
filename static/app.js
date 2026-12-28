@@ -121,11 +121,19 @@ function buildCities() {
   render();
 }
 
-let timer;
-function tick() {
-  clearTimeout(timer);
+let shownSecond;
+function update() {
+  const second = Math.floor(now() / 1000);
+  if (second === shownSecond) return;
+  shownSecond = second;
   render();
-  timer = setTimeout(tick, 1000 - (now() % 1000) + 1);
+}
+
+// Checked on every screen refresh, because browsers may run timers late, which
+// makes seconds uneven or skips them.
+function onFrame() {
+  update();
+  requestAnimationFrame(onFrame);
 }
 
 // --- Synchronization ---
@@ -158,7 +166,7 @@ async function sync() {
     setStatus("Can't reach the clock server. Showing the last known time.", true);
   } finally {
     syncing = false;
-    tick();
+    update();
   }
 }
 
@@ -218,8 +226,9 @@ $("home").onclick = () => { location.hash = ""; };
 addEventListener("hashchange", render);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) sync(); });
 setInterval(sync, 60000);
+setInterval(update, 1000); // keeps the tab title going while the page is hidden
 
 $("zones").append(...zones.map((zone) => new Option("", zone)));
 buildCities();
-tick();
+onFrame();
 sync();
