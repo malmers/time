@@ -12,9 +12,11 @@ import (
 )
 
 const (
-	pollInterval  = 128 * time.Second
+	pollInterval  = 15 * time.Minute
 	retryInterval = 15 * time.Second
-	staleAfter    = 10 * time.Minute
+	checkInterval = 5 * time.Second // how often to look for clock jumps
+	maxJump       = 50 * time.Millisecond
+	staleAfter    = time.Hour
 	ntpUnixDelta  = 2208988800 // seconds from 1900 to 1970
 )
 
@@ -35,31 +37,53 @@ type sample struct {
 type Clock struct {
 	mu       sync.RWMutex
 	best     sample
-	syncedAt time.Time
+	syncedAt time.Time // zero until the first sync
+	// syncedWall is syncedAt without its monotonic reading. If the two disagree
+	// on how long ago that was, the system clock was changed in between.
+	syncedWall time.Time
+}
+
+func (c *Clock) set(s sample, at time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.best, c.syncedAt, c.syncedWall = s, at, at.Round(0)
 }
 
 func (c *Clock) Read() (now time.Time, s sample, synced bool) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	now = time.Now()
-	// Round(0) drops the monotonic reading, which may stop while the host sleeps.
-	age := now.Round(0).Sub(c.syncedAt.Round(0))
-	synced = !c.syncedAt.IsZero() && age > -staleAfter && age < staleAfter
+	synced = !c.syncedAt.IsZero() && !c.jumped(now) && now.Sub(c.syncedAt) < staleAfter
 	return now.Add(c.best.offset), c.best, synced
+}
+
+// jumped reports whether the system clock was stepped since the last sync, as
+// happens after sleep. The measured offset is useless from then on.
+func (c *Clock) jumped(now time.Time) bool {
+	return (now.Sub(c.syncedWall) - now.Sub(c.syncedAt)).Abs() > maxJump
+}
+
+// needsSync reports whether it is time to ask the servers again.
+func (c *Clock) needsSync(now time.Time) bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.syncedAt.IsZero() || c.jumped(now) || now.Sub(c.syncedAt) >= pollInterval
 }
 
 func (c *Clock) Run() {
 	for {
+		if !c.needsSync(time.Now()) {
+			time.Sleep(checkInterval)
+			continue
+		}
 		s, err := measure()
 		if err != nil {
 			log.Printf("ntp: %v", err)
 			time.Sleep(retryInterval)
 			continue
 		}
-		c.mu.Lock()
-		c.best, c.syncedAt = s, time.Now()
-		c.mu.Unlock()
-		time.Sleep(pollInterval)
+		c.set(s, time.Now())
+		log.Printf("ntp: synced with %s, system clock is off by %v", s.server, -s.offset)
 	}
 }
 

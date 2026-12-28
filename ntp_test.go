@@ -59,3 +59,25 @@ func TestMedianIgnoresOutlier(t *testing.T) {
 		t.Errorf("got %v", got.offset)
 	}
 }
+
+func TestNeedsSync(t *testing.T) {
+	start := time.Now()
+	c := &Clock{}
+	if _, _, synced := c.Read(); synced || !c.needsSync(start) {
+		t.Error("a new clock should be unsynced and want a sync")
+	}
+	c.set(sample{}, start)
+	if _, _, synced := c.Read(); !synced || c.needsSync(start.Add(pollInterval-time.Second)) {
+		t.Error("should stay synced until the next poll")
+	}
+	if !c.needsSync(start.Add(pollInterval)) {
+		t.Error("should sync when the poll is due")
+	}
+	for _, jump := range []time.Duration{-time.Hour, time.Hour} {
+		c.set(sample{}, start)
+		c.syncedWall = c.syncedWall.Add(-jump) // as if the system clock moved by jump
+		if _, _, synced := c.Read(); synced || !c.needsSync(start) {
+			t.Errorf("jump of %v not noticed", jump)
+		}
+	}
+}
