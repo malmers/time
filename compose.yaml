@@ -1,5 +1,6 @@
 services:
   time:
+    image: ghcr.io/malmers/time:latest
     build: .
     container_name: time
     ports:

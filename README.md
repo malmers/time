@@ -16,6 +16,19 @@ Only the machine itself can reach it by default. To open it to other devices,
 change the port in `compose.yaml` to `"8080:8080"`, or put a reverse proxy in
 front. The server needs outgoing UDP on port 123 to reach the time servers.
 
+## Run on a server
+
+Every push to `main` builds an image for Intel/AMD and ARM and publishes it as
+`ghcr.io/malmers/time`. The server only needs `compose.yaml`. To install or
+update, run this next to it:
+
+```sh
+docker compose pull && docker compose up -d
+```
+
+If the image is private, first run `docker login ghcr.io` with a GitHub token
+that has the `read:packages` scope.
+
 ## How it works
 
 - The Go server asks four NTP servers for the time and uses the median answer.
