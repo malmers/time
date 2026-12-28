@@ -1,0 +1,10 @@
+services:
+  time:
+    build: .
+    container_name: time
+    ports:
+      - "127.0.0.1:8080:8080" # use "8080:8080" to reach it from other devices
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
